@@ -58,3 +58,9 @@ resources:
   - deployments/file-ingestion.yaml
   # - deployments/log-processing.yaml (not needed)
   - deployments/taskmanager.yaml
+
+  # Kafka files:
+  # - storage/kafka-pvc.yaml
+  # - services/kafka.yaml
+  # - statefulsets/kafka.yaml
+  # - jobs/kafka-init.yaml
