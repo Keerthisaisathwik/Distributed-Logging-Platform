@@ -1,14 +1,13 @@
 package com.example.client_onboarding.security;
 
+import com.example.client_onboarding.constants.Constants;
+import com.example.client_onboarding.entity.User;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
 import java.util.Date;
-
-import io.jsonwebtoken.Claims;
-import io.jsonwebtoken.JwtParser;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 
@@ -24,7 +23,7 @@ public class JwtHelper {
 
     public String generateAccessToken(User user) {
         return Jwts.builder()
-                .setSubject(user.getUsername())
+                .setSubject(user.getEmail())
                 .claim("userId", user.getId().toString())
                 .setIssuedAt(new Date())
                 .setExpiration(new Date(System.currentTimeMillis() + Constants.JWT_TOKEN_VALIDITY * 60 * 1000))
@@ -55,12 +54,11 @@ public class JwtHelper {
     }
 
     public String extractEmail(String token) {
-        JwtParser jwtParser = Jwts.parserBuilder()
-                .setSigningKey(getSecretKey())
-                .build();
-
-        return jwtParser.parseClaimsJws(token)
-                .getBody()
+        return Jwts.parser()
+                .verifyWith(getSecretKey())
+                .build()
+                .parseSignedClaims(token)
+                .getPayload()
                 .getSubject();
     }
 
@@ -69,21 +67,20 @@ public class JwtHelper {
     }
 
     private Date extractExpiration(String token) {
-        JwtParser jwtParser = Jwts.parserBuilder()
-                .setSigningKey(getSecretKey())
-                .build();
-
-        return jwtParser.parseClaimsJws(token)
-                .getBody()
+        return Jwts.parser()
+                .verifyWith(getSecretKey())
+                .build()
+                .parseSignedClaims(token)
+                .getPayload()
                 .getExpiration();
     }
 
-    public String getUsernameByToken(String token) {
-        Claims claims = Jwts.parserBuilder()
-                .setSigningKey(getSecretKey())
+    public String getEmailByToken(String token) {
+        return Jwts.parser()
+                .verifyWith(getSecretKey())
                 .build()
-                .parseClaimsJws(token)
-                .getBody();
-        return claims.getSubject();
+                .parseSignedClaims(token)
+                .getPayload()
+                .getSubject();
     }
 }

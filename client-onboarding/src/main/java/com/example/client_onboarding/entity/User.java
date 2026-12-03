@@ -1,5 +1,8 @@
-package com.example.client_onboarding.entitiy;
+package com.example.client_onboarding.entity;
 
+import com.example.client_onboarding.enums.AuthProviderType;
+import com.example.client_onboarding.enums.Title;
+import com.example.client_onboarding.enums.UserRole;
 import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
@@ -17,14 +20,30 @@ import java.util.Map;
 @AllArgsConstructor
 @NoArgsConstructor
 @Builder
-public class Client {
+public class User {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(unique = true, nullable = false)
-    private String clientId;
+    @Column(nullable = false)
+    @Enumerated(EnumType.STRING)
+    private Title title;
+
+    @Column(nullable = false)
+    private String firstName;
+
+    private String lastName;
+
+    private String phoneNumber;
+
+    private String providerId;
+
+    @Enumerated(EnumType.STRING)
+    private AuthProviderType providerType;
+
+    @Enumerated(EnumType.STRING)
+    private UserRole role;
 
     @Column(unique = true, nullable = false)
     private String email;
@@ -33,14 +52,17 @@ public class Client {
     private String password;
 
     @Column(nullable = false)
-    private String clientName;
-
-    @Column(nullable = false)
     private String token;
 
     // Token validity duration in seconds
     @Column(nullable = false)
     private Long tokenTTL;
+
+    private String verificationToken;
+
+    @Builder.Default
+    @Column(nullable = false, columnDefinition = "BOOLEAN DEFAULT FALSE")
+    private Boolean isVerified = false;
 
     @Column(nullable = false)
     private String env;
