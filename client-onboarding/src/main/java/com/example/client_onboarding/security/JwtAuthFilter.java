@@ -33,9 +33,8 @@ public class JwtAuthFilter extends OncePerRequestFilter {
     private final UserRepository userRepository;
 
     @Override
-    protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
-                                    FilterChain filterChain) throws ServletException, IOException {
-        log.info("incoming request: {}" + request.getRequestURI());
+    protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain) throws ServletException, IOException {
+        log.info("incoming request: {}" , request.getRequestURI());
 
         String uri = request.getRequestURI();
         if (uri.startsWith("/auth") || uri.startsWith("/public")) {
@@ -49,25 +48,24 @@ public class JwtAuthFilter extends OncePerRequestFilter {
             return;
         }
         try {
-            String token = requestTokenHeader.split("Bearer ")[1];
+            String token = requestTokenHeader.substring(7).trim();
             String email = jwtHelper.getEmailByToken(token);
             if (email != null && SecurityContextHolder.getContext().getAuthentication() == null) {
 
-                Pattern userPattern = Pattern.compile("/user/(\\d+)/");
+                Pattern userPattern = Pattern.compile("/user/(\\d+)(?:/|$)");
                 Matcher userMatcher = userPattern.matcher(uri);
 
                 Pattern adminPattern = Pattern.compile("/admin/");
                 Matcher adminMatcher = adminPattern.matcher(uri);
 
+                User user = userRepository.findByEmail(email).orElseThrow(() -> new GenericIOException("User not found"));
+
                 if (userMatcher.find()) {
                     Long pathUserId = Long.parseLong(userMatcher.group(1));
-                    User user = userRepository.findByEmail(email).orElseThrow();
                     if (!user.getId().equals(pathUserId) && user.getRole() != UserRole.ADMIN) {
                         throw new GenericIOException("You are not authorized to access other user's information");
                     }
                 }
-
-                User user = userRepository.findByEmail(email).orElseThrow();
 
                 if (adminMatcher.find() && !(user.getRole() == UserRole.ADMIN)) {
                     throw new GenericIOException("You are not authorized to use this API");

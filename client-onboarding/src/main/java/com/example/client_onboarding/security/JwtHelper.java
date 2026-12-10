@@ -1,7 +1,10 @@
 package com.example.client_onboarding.security;
 
+import com.example.client_onboarding.config.JwtJacksonDeserializer;
+import com.example.client_onboarding.config.JwtJacksonSerializer;
 import com.example.client_onboarding.constants.Constants;
 import com.example.client_onboarding.entity.User;
+import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -12,10 +15,14 @@ import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 
 @Component
+@RequiredArgsConstructor
 public class JwtHelper {
 
     @Value("${jwt.secret}")
     private String jwtSecretKey;
+
+    private final JwtJacksonSerializer jwtJacksonSerializer;
+    private final JwtJacksonDeserializer jwtJacksonDeserializer;
 
     private SecretKey getSecretKey() {
         return Keys.hmacShaKeyFor(jwtSecretKey.getBytes(StandardCharsets.UTF_8));
@@ -23,19 +30,21 @@ public class JwtHelper {
 
     public String generateAccessToken(User user) {
         return Jwts.builder()
-                .setSubject(user.getEmail())
+                .json(jwtJacksonSerializer)
+                .subject(user.getEmail())
                 .claim("userId", user.getId().toString())
-                .setIssuedAt(new Date())
-                .setExpiration(new Date(System.currentTimeMillis() + Constants.JWT_TOKEN_VALIDITY * 60 * 1000))
+                .issuedAt(new Date())
+                .expiration(new Date(System.currentTimeMillis() + Constants.JWT_TOKEN_VALIDITY * 60 * 1000))
                 .signWith(getSecretKey())
                 .compact();
     }
 
     public String generateEmailToken(String email) {
         return Jwts.builder()
-                .setSubject(email)
-                .setIssuedAt(new Date())
-                .setExpiration(new Date(System.currentTimeMillis() + Constants.JWT_EMAIL_TOKEN_VALIDITY * 60 * 1000))
+                .json(jwtJacksonSerializer)
+                .subject(email)
+                .issuedAt(new Date())
+                .expiration(new Date(System.currentTimeMillis() + Constants.JWT_EMAIL_TOKEN_VALIDITY * 60 * 1000))
                 .signWith(getSecretKey())
                 .compact();
     }
@@ -55,6 +64,7 @@ public class JwtHelper {
 
     public String extractEmail(String token) {
         return Jwts.parser()
+                .json(jwtJacksonDeserializer)
                 .verifyWith(getSecretKey())
                 .build()
                 .parseSignedClaims(token)
@@ -68,6 +78,7 @@ public class JwtHelper {
 
     private Date extractExpiration(String token) {
         return Jwts.parser()
+                .json(jwtJacksonDeserializer)
                 .verifyWith(getSecretKey())
                 .build()
                 .parseSignedClaims(token)
@@ -77,6 +88,7 @@ public class JwtHelper {
 
     public String getEmailByToken(String token) {
         return Jwts.parser()
+                .json(jwtJacksonDeserializer)
                 .verifyWith(getSecretKey())
                 .build()
                 .parseSignedClaims(token)

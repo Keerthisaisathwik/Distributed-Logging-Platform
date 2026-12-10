@@ -30,6 +30,10 @@ public class UserService {
         return userRepository.findByEmail(email).orElse(null);
     }
 
+    public Optional<User> findByEmail(String email){
+        return userRepository.findByEmail(email);
+    }
+
     public boolean validateJwtToken(String token){
         return jwtHelper.validateToken(token);
     }

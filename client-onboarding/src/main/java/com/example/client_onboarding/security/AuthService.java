@@ -26,6 +26,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.security.SecureRandom;
 import java.time.Duration;
+import java.util.random.RandomGenerator;
 
 @Service
 @RequiredArgsConstructor
@@ -49,14 +50,17 @@ public class AuthService {
 
     public LoginResponseDto login(LoginRequestDto loginRequestDto) throws EmailVerificationException {
         Authentication authentication = authenticationManager.authenticate(new UsernamePasswordAuthenticationToken(loginRequestDto.getUsername(), loginRequestDto.getPassword()));
-        User user = (User) authentication.getPrincipal();
-        String token = jwtHelper.generateAccessToken(user);
+        if (!(authentication.getPrincipal() instanceof User user)) { //Java 16
+            throw new IllegalStateException("Unexpected authentication principal");
+        }
+        //User user = (User) authentication.getPrincipal();
         if (!user.getIsVerified()) {
             user.setVerificationToken(generateCode());
             userRepository.save(user);
             emailService.sendVerificationEmail(user.getEmail(), user.getVerificationToken());
             throw new EmailVerificationException("Verification email resent. Please check your inbox.");
         }
+        String token = jwtHelper.generateAccessToken(user);
         return new LoginResponseDto(token, user.getId(), user.getRole(), user.getFirstName());
     }
 
@@ -64,7 +68,7 @@ public class AuthService {
         User user = userRepository.findByEmail(signUpRequestDto.getEmail()).orElse(null);
         if (user != null && user.getIsVerified()) {
             throw new GenericException("Email already exists");
-        }else if(user != null && !user.getIsVerified()){
+        } else if(user != null) {
             user.setVerificationToken(jwtHelper.generateEmailToken(signUpRequestDto.getEmail()));
             emailService.sendVerificationEmail(user.getEmail(), user.getVerificationToken());
             return;
@@ -78,7 +82,6 @@ public class AuthService {
                 .firstName(signUpRequestDto.getFirstName())
                 .lastName(signUpRequestDto.getLastName())
                 .phoneNumber(signUpRequestDto.getPhoneNumber())
-                .email(signUpRequestDto.getEmail())
                 .build()
         );
         user.setVerificationToken(jwtHelper.generateEmailToken(signUpRequestDto.getEmail()));
@@ -119,7 +122,6 @@ public class AuthService {
     @Transactional
     public ResponseEntity<LoginResponseDto> handleOAuth2LoginRequest(OAuth2User oAuth2User, String registrationId) {
         AuthProviderType providerType = appCofig.getProviderTypeFromRegistrationId(registrationId);
-
         String providerId = appCofig.determineProviderIdOAuth2User(oAuth2User, registrationId);
         User user = userRepository.findByProviderTypeAndProviderId(providerType, providerId);
         String email = oAuth2User.getAttribute("email");
@@ -128,10 +130,13 @@ public class AuthService {
         if (user == null && emailUser == null) {
             user = userRepository.save(User.builder()
                     .email(oAuth2User.getAttribute("email"))
-                    .providerId(providerId)
                     .providerType(providerType)
-                    .firstName(oAuth2User.getAttribute("name"))
+                    .firstName(oAuth2User.getAttribute("given_name"))
+                    .lastName(oAuth2User.getAttribute("family_name"))
                     .email(oAuth2User.getAttribute("email"))
+                    .role(UserRole.USER)
+                    .isVerified(true)
+                    .title(Title.NA)
                     .build()
             );
         } else if (user == null && emailUser != null) {

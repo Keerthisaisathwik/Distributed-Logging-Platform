@@ -8,10 +8,11 @@ import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
+import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
 import java.time.LocalDateTime;
-import java.util.HashMap;
-import java.util.Map;
+import java.util.*;
 
 @Entity
 @Table(name = "clients")
@@ -20,19 +21,19 @@ import java.util.Map;
 @AllArgsConstructor
 @NoArgsConstructor
 @Builder
-public class User {
+public class User implements org.springframework.security.core.userdetails.UserDetails{
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(nullable = false)
     @Enumerated(EnumType.STRING)
     private Title title;
 
     @Column(nullable = false)
     private String firstName;
 
+    @Column(nullable = false)
     private String lastName;
 
     private String phoneNumber;
@@ -51,21 +52,19 @@ public class User {
     @Column(nullable = true)
     private String password;
 
-    @Column(nullable = false)
-    private String token;
-
-    // Token validity duration in seconds
-    @Column(nullable = false)
-    private Long tokenTTL;
-
     private String verificationToken;
 
     @Builder.Default
     @Column(nullable = false, columnDefinition = "BOOLEAN DEFAULT FALSE")
     private Boolean isVerified = false;
 
-    @Column(nullable = false)
-    private String env;
+    @OneToMany(
+            mappedBy = "client",
+            cascade = CascadeType.ALL,
+            orphanRemoval = true
+    )
+    @Builder.Default
+    private List<ClientEnvironment> environments = new ArrayList<>();
 
     // PostgreSQL JSONB column
     @JdbcTypeCode(SqlTypes.JSON)
@@ -76,4 +75,26 @@ public class User {
     @CreationTimestamp
     @Column(nullable = false, updatable = false)
     private LocalDateTime createdAt;
+
+    //works with @PreAuthorize("hasRole('ADMIN')")
+    @Override
+    public Collection<? extends GrantedAuthority> getAuthorities() {
+        if (role == null) {
+            return Collections.emptyList();
+        }
+
+        return List.of(
+                new SimpleGrantedAuthority("ROLE_" + role.name())
+        );
+    }
+
+    @Override
+    public String getUsername() {
+        return getEmail();
+    }
+
+    @Override
+    public boolean isEnabled() {
+        return true;
+    }
 }

@@ -29,16 +29,20 @@ public class OAuth2SuccessHandler implements AuthenticationSuccessHandler {
 
     @Override
     public void onAuthenticationSuccess(HttpServletRequest request, HttpServletResponse response, Authentication authentication) throws IOException, ServletException {
-        OAuth2AuthenticationToken token = (OAuth2AuthenticationToken) authentication;
-        OAuth2User oAuth2User = (OAuth2User) authentication.getPrincipal();
+        if(!(authentication instanceof OAuth2AuthenticationToken token)){
+            throw new IllegalStateException("Expected OAuth2AuthenticationToken with OAuth2User principal");
+        }
+        OAuth2User oAuth2User = token.getPrincipal();
         String registrationId = token.getAuthorizedClientRegistrationId();
-        ResponseEntity<LoginResponseDto> loginResponse =
-                authService.handleOAuth2LoginRequest(oAuth2User, registrationId);
-
-        String authCode = authService.storeLoginResponse(loginResponse.getBody());
+        ResponseEntity<LoginResponseDto> loginResponse = authService.handleOAuth2LoginRequest(oAuth2User, registrationId);
+        LoginResponseDto body = loginResponse.getBody();
+        if (body == null) {
+            throw new IllegalStateException("OAuth2 login response body is missing");
+        }
+        String authCode = authService.storeLoginResponse(body);
 
         String redirectUrl = frontendUrl + "/auth/login?authcode=" + authCode;
-        response.setStatus(HttpServletResponse.SC_FOUND);
+        //response.setStatus(HttpServletResponse.SC_FOUND); Automatically happens so not needed. Redundant code removed.
         response.sendRedirect(redirectUrl);
 
     }
