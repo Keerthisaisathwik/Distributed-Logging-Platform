@@ -11,6 +11,7 @@ import org.springframework.stereotype.Component;
 @ConfigurationProperties(prefix = "app.limits")
 public class AppLimitsProperties {
 
-    private int maxEnvironmentsPerClient;
     private int maxApiKeysPerEnvironment;
+    private int defaultApiKeyValidityDays;
+    private int maxApiKeyValidityDays;
 }

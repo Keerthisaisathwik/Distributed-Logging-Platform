@@ -31,4 +31,6 @@ public interface UserSubscriptionRepository extends JpaRepository<UserSubscripti
     List<UserSubscription> findAllByUserOrderByPurchasedAtDesc(User user);
 
     Optional<UserSubscription> findByIdAndUser(Long id, User user);
+
+    List<UserSubscription> findByUser_IdAndStatus(Long userId, SubscriptionStatus status);
 }
