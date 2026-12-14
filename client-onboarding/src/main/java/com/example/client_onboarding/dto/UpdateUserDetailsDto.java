@@ -13,5 +13,4 @@ public class UpdateUserDetailsDto {
     String firstName;
     String lastName;
     String phoneNumber;
-    String email;
 }

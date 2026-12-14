@@ -120,7 +120,7 @@ public class AuthService {
     }
 
     @Transactional
-    public ResponseEntity<LoginResponseDto> handleOAuth2LoginRequest(OAuth2User oAuth2User, String registrationId) {
+    public LoginResponseDto handleOAuth2LoginRequest(OAuth2User oAuth2User, String registrationId) {
         AuthProviderType providerType = appCofig.getProviderTypeFromRegistrationId(registrationId);
         String providerId = appCofig.determineProviderIdOAuth2User(oAuth2User, registrationId);
         User user = userRepository.findByProviderTypeAndProviderId(providerType, providerId);
@@ -147,7 +147,7 @@ public class AuthService {
                 user.getRole(),
                 name != null ? name : email.substring(0, email.length() > 15 ? email.length() - 10 :
                         email.length()));
-        return ResponseEntity.ok(loginResponseDto);
+        return loginResponseDto;
     }
 
     public void accountRecovery(String email) throws EmailVerificationException{
@@ -158,4 +158,5 @@ public class AuthService {
         userRepository.save(user);
         emailService.sendVerificationEmail(user.getEmail(), user.getVerificationToken());
     }
+
 }

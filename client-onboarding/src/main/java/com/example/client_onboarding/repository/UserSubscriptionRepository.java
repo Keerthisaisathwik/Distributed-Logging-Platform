@@ -1,5 +1,6 @@
 package com.example.client_onboarding.repository;
 
+import com.example.client_onboarding.entity.User;
 import com.example.client_onboarding.entity.UserSubscription;
 import com.example.client_onboarding.enums.SubscriptionStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -23,9 +24,11 @@ public interface UserSubscriptionRepository extends JpaRepository<UserSubscripti
     AND us.expiresAt > :now
     ORDER BY us.plan.priority DESC
     """)
-    List<UserSubscription> findActiveSubscriptionsByPriority(
-            Long userId,
-            SubscriptionStatus status,
-            LocalDateTime now
-    );
+    List<UserSubscription> findActiveSubscriptionsByPriority(Long userId, SubscriptionStatus status, LocalDateTime now);
+
+    List<UserSubscription> findAllByUserAndStatusAndExpiresAtAfterOrderByExpiresAtAsc(User user, SubscriptionStatus status, LocalDateTime now);
+
+    List<UserSubscription> findAllByUserOrderByPurchasedAtDesc(User user);
+
+    Optional<UserSubscription> findByIdAndUser(Long id, User user);
 }

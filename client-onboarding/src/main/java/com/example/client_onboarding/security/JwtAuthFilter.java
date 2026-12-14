@@ -71,8 +71,7 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                     throw new GenericIOException("You are not authorized to use this API");
                 }
 
-                UsernamePasswordAuthenticationToken usernamePasswordAuthenticationToken =
-                        new UsernamePasswordAuthenticationToken(user, null);
+                UsernamePasswordAuthenticationToken usernamePasswordAuthenticationToken = new UsernamePasswordAuthenticationToken(user, null, user.getAuthorities());
                 SecurityContextHolder.getContext().setAuthentication(usernamePasswordAuthenticationToken);
             }
         } catch (MalformedJwtException | SignatureException | ExpiredJwtException e) {

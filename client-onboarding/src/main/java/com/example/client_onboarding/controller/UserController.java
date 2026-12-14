@@ -9,6 +9,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -22,17 +23,13 @@ public class UserController {
     private final UserService userService;
 
     @GetMapping("/user-details")
-    public ResponseEntity<APISuccessResponse<UserDetailsDto>> getUserDetails(@RequestHeader(HttpHeaders.AUTHORIZATION) String authorizationHeader) throws GenericException {
-        String token = authorizationHeader.substring(7);
-        User user = userService.findUserByToken(token);
+    public ResponseEntity<APISuccessResponse<UserDetailsDto>> getUserDetails(@AuthenticationPrincipal User user) throws GenericException {
         UserDetailsDto userDetailsDto = userService.getUserDetails(user);
         return new ResponseEntity<>(APISuccessResponse.<UserDetailsDto>builder().data(userDetailsDto).build(), HttpStatus.OK);
     }
 
-    @PatchMapping("/user-details")
-    public ResponseEntity<APISuccessResponse<?>> updateUserDetails(@RequestBody UpdateUserDetailsDto updateUserDetailsDto, @RequestHeader(HttpHeaders.AUTHORIZATION) String authorizationHeader) throws GenericException{
-        String token = authorizationHeader.substring(7);
-        User user = userService.findUserByToken(token);
+    @PatchMapping("/update-user-details")
+    public ResponseEntity<APISuccessResponse<?>> updateUserDetails(@RequestBody UpdateUserDetailsDto updateUserDetailsDto, @AuthenticationPrincipal User user) throws GenericException{
         userService.updateUserDetails(updateUserDetailsDto, user);
         return new ResponseEntity<>(APISuccessResponse.builder().data(null).build(), HttpStatus.OK);
     }

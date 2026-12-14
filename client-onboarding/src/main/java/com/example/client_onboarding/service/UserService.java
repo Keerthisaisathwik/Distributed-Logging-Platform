@@ -53,6 +53,9 @@ public class UserService {
         user.setTitle(Title.valueOf(updateUserDetailsDto.getTitle()));
         user.setFirstName(updateUserDetailsDto.getFirstName());
         user.setLastName(updateUserDetailsDto.getLastName());
+        if(updateUserDetailsDto.getPhoneNumber().length() != 10 || !updateUserDetailsDto.getPhoneNumber().matches("\\d+")){
+            throw new GenericException("Please enter a valid 10-digit phone number");
+        }
         user.setPhoneNumber(updateUserDetailsDto.getPhoneNumber());
         userRepository.save(user);
     }
