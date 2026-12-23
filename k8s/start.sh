@@ -30,6 +30,8 @@ K8S_DIR="$PROJECT_ROOT/k8s"
 
 ENV_DIR="$K8S_DIR/$NAMESPACE"
 
+NAMESPACE_FILE="$ENV_DIR/namespace.yaml"
+
 CERT_DIR="$ENV_DIR/certs"
 
 # Keep image versions in one place so the certificate-generation image and the
@@ -128,6 +130,18 @@ for REQUIRED_COMMAND in docker kind kubectl openssl; do
 
 done
 
+# Validate the namespace manifest and ensure its name matches the environment folder.
+if [[ ! -f "$NAMESPACE_FILE" ]]; then
+    fail "Namespace manifest not found: $NAMESPACE_FILE"
+fi
+
+NAMESPACE_RESOURCE="$(kubectl create --dry-run=client -f "$NAMESPACE_FILE" -o name 2>/dev/null)" \
+    || fail "Invalid namespace manifest: $NAMESPACE_FILE"
+
+if [[ "$NAMESPACE_RESOURCE" != "namespace/$NAMESPACE" ]]; then
+    fail "Namespace mismatch: folder is '$NAMESPACE', but manifest defines '$NAMESPACE_RESOURCE'."
+fi
+
 docker info >/dev/null 2>&1 || fail "Docker is not running or is not accessible from this shell."
 
 mkdir -p "$CERT_DIR"
@@ -188,11 +202,13 @@ fi
 
 kubectl config use-context "kind-$CLUSTER_NAME"
 
-# Create the namespace if missing; this is safe when reusing the cluster.
+# Apply the namespace manifest from the selected environment directory.
 
-echo "===== Ensuring namespace exists: $NAMESPACE ====="
+echo "===== Applying namespace manifest: $NAMESPACE_FILE ====="
 
-kubectl create namespace "$NAMESPACE" --dry-run=client -o yaml | kubectl apply -f -
+kubectl apply -f "$NAMESPACE_FILE"
+
+echo "Namespace '$NAMESPACE' created or updated successfully."
 
 # Pull the requested architecture when the local copy is missing or has a
 
