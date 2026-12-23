@@ -346,6 +346,31 @@ kubectl create secret generic cassandra-credentials \
 unset CASSANDRA_USERNAME CASSANDRA_PASSWORD
 echo "Cassandra credentials Secret created or updated."
 
+echo "===== Creating PostgreSQL credential Secret ====="
+
+POSTGRESQL_SECRET_NAME="pg-app-credentials"
+POSTGRESQL_USERNAME="app"
+
+# Reuse existing credentials instead of rotating the password.
+if kubectl get secret "$POSTGRESQL_SECRET_NAME" -n "$NAMESPACE" >/dev/null 2>&1; then
+    echo "✅ Existing PostgreSQL credentials Secret found — reusing it"
+else
+    POSTGRESQL_PASSWORD="$(openssl rand -hex 24)"
+
+    kubectl create secret generic "$POSTGRESQL_SECRET_NAME" \
+      -n "$NAMESPACE" \
+      --type=kubernetes.io/basic-auth \
+      --from-literal=username="$POSTGRESQL_USERNAME" \
+      --from-literal=password="$POSTGRESQL_PASSWORD" \
+      --dry-run=client -o yaml | kubectl apply -f -
+
+    unset POSTGRESQL_PASSWORD
+
+    echo "✅ PostgreSQL credentials Secret created."
+fi
+
+unset POSTGRESQL_USERNAME
+
 echo "===== Applying Kubernetes manifests for $NAMESPACE ====="
 
 kubectl apply -n "$NAMESPACE" -k "$ENV_DIR"

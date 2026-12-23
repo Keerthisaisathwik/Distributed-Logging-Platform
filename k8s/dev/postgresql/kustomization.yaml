@@ -1,0 +1,7 @@
+# No namespace here: the environment that includes this folder decides it.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - cluster.yaml
+  - poolers.yaml
+  - networkpolicy.yaml

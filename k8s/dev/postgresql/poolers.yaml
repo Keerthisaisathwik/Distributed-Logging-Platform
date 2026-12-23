@@ -1,0 +1,109 @@
+apiVersion: postgresql.cnpg.io/v1
+kind: Pooler
+metadata:
+  name: pg-pooler-rw
+spec:
+  cluster:
+    name: pg
+  type: rw
+  instances: 2
+  deploymentStrategy:
+    type: RollingUpdate
+    rollingUpdate: { maxUnavailable: 0, maxSurge: 1 }
+  pgbouncer:
+    poolMode: transaction
+    parameters:
+      max_client_conn: "1000"
+      default_pool_size: "25"
+      min_pool_size: "5"
+      reserve_pool_size: "5"
+      reserve_pool_timeout: "3"
+      max_db_connections: "40"      # x2 pooler pods = 80, well under max_connections
+      max_prepared_statements: "200"
+      query_wait_timeout: "30"
+      server_idle_timeout: "300"
+      server_lifetime: "900"        # recycle so reads rebalance across replicas
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/component: pooler
+    spec:
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchLabels:
+                    cnpg.io/poolerName: pg-pooler-rw
+      containers:
+        - name: pgbouncer
+          resources:
+            requests: { cpu: 100m, memory: 64Mi }
+            limits:   { cpu: 500m, memory: 128Mi }
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: pg-pooler-rw
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      cnpg.io/poolerName: pg-pooler-rw
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Pooler
+metadata:
+  name: pg-pooler-ro
+spec:
+  cluster:
+    name: pg
+  type: ro
+  instances: 2
+  deploymentStrategy:
+    type: RollingUpdate
+    rollingUpdate: { maxUnavailable: 0, maxSurge: 1 }
+  pgbouncer:
+    poolMode: transaction
+    parameters:
+      max_client_conn: "1000"
+      default_pool_size: "25"
+      min_pool_size: "5"
+      reserve_pool_size: "5"
+      reserve_pool_timeout: "3"
+      max_db_connections: "40"      # x2 pooler pods = 80, well under max_connections
+      max_prepared_statements: "200"
+      query_wait_timeout: "30"
+      server_idle_timeout: "300"
+      server_lifetime: "900"        # recycle so reads rebalance across replicas
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/component: pooler
+    spec:
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchLabels:
+                    cnpg.io/poolerName: pg-pooler-ro
+      containers:
+        - name: pgbouncer
+          resources:
+            requests: { cpu: 100m, memory: 64Mi }
+            limits:   { cpu: 500m, memory: 128Mi }
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: pg-pooler-ro
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      cnpg.io/poolerName: pg-pooler-ro

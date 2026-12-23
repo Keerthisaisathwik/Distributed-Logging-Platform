@@ -1,0 +1,44 @@
+# Scoped to PostgreSQL pods only, so your other services are not affected.
+# "podSelector: {}" under "from" means every pod in THIS namespace.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: pg-ingress
+spec:
+  podSelector:
+    matchExpressions:
+      - { key: cnpg.io/cluster, operator: In, values: [pg, pg-restore] }
+  policyTypes: [Ingress]
+  ingress:
+    - from: [{ podSelector: {} }]     # apps, poolers, replication
+      ports: [{ port: 5432 }]
+    - from:                           # instance-to-instance status
+        - podSelector:
+            matchExpressions:
+              - { key: cnpg.io/cluster, operator: In, values: [pg, pg-restore] }
+      ports: [{ port: 8000 }]
+    - from:                           # CNPG operator
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: cnpg-system }
+      ports: [{ port: 5432 }, { port: 8000 }]
+    - from:                           # Prometheus, if installed
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: monitoring }
+      ports: [{ port: 9187 }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: pg-pooler-ingress
+spec:
+  podSelector:
+    matchExpressions:
+      - { key: cnpg.io/poolerName, operator: Exists }
+  policyTypes: [Ingress]
+  ingress:
+    - from: [{ podSelector: {} }]
+      ports: [{ port: 5432 }]
+    - from:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: monitoring }
+      ports: [{ port: 9127 }]

@@ -1,0 +1,13 @@
+apiVersion: barmancloud.cnpg.io/v1
+kind: ObjectStore
+metadata:
+  name: pg-backup-store
+spec:
+  retentionPolicy: 30d
+  configuration:
+    destinationPath: s3://CHANGE-ME/CHANGE-ME
+    s3Credentials:
+      accessKeyId: { name: pg-backup-creds, key: ACCESS_KEY_ID }
+      secretAccessKey: { name: pg-backup-creds, key: ACCESS_SECRET_KEY }
+    wal: { compression: gzip }
+    data: { compression: gzip }

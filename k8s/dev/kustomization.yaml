@@ -59,6 +59,9 @@ resources:
   # - deployments/log-processing.yaml (not needed)
   - deployments/taskmanager.yaml
 
+  # PostgreSQL
+  - postgresql
+
   # Kafka files:
   # - storage/kafka-pvc.yaml
   # - services/kafka.yaml

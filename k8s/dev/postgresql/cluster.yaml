@@ -1,0 +1,57 @@
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: pg
+spec:
+  instances: 3                      # 1 primary + 2 read replicas
+  imageName: ghcr.io/cloudnative-pg/postgresql:18.7-standard-trixie
+  enableSuperuserAccess: false
+  enablePDB: true
+  primaryUpdateStrategy: unsupervised
+  primaryUpdateMethod: switchover
+  
+  bootstrap:
+  initdb:
+    database: app
+    owner: app
+    secret:
+      name: pg-app-credentials
+    dataChecksums: true
+
+  storage:
+    size: 5Gi
+  walStorage:                       # WAL on its own volume
+    size: 3Gi
+
+  resources:                        # requests == limits: Guaranteed QoS
+    requests: { cpu: 500m, memory: 1Gi }
+    limits:   { cpu: 500m, memory: 1Gi }
+
+  affinity:
+    enablePodAntiAffinity: true
+    podAntiAffinityType: required
+    topologyKey: kubernetes.io/hostname
+
+  postgresql:
+    # Each commit waits for at least one of the two replicas.
+    synchronous:
+      method: any
+      number: 1
+      dataDurability: required
+      failoverQuorum: true
+    parameters:
+      max_connections: "200"
+      shared_buffers: 256MB
+      effective_cache_size: 768MB
+      work_mem: 4MB
+      maintenance_work_mem: 64MB
+      min_wal_size: 256MB
+      max_wal_size: 1GB
+      max_slot_wal_keep_size: 1GB   # a dead replica cannot fill the WAL disk
+      wal_compression: lz4
+      checkpoint_completion_target: "0.9"
+      idle_in_transaction_session_timeout: 60s
+      log_min_duration_statement: "500"
+      log_lock_waits: "on"
+      pg_stat_statements.max: "10000"
+      pg_stat_statements.track: all
