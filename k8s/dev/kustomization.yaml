@@ -36,6 +36,7 @@ resources:
   - services/kafka.yaml
   - services/minio.yaml
   - services/flink.yaml
+  - services/client-onboarding.yaml
 
   # StatefulSets
   - statefulsets/kafka.yaml
@@ -50,17 +51,25 @@ resources:
   - jobs/jobmanager.yaml
   - jobs/kafka-init.yaml
   - jobs/minio-init.yaml
+  - jobs/postgresql-init.yaml
 
   # PDBs
   - pdbs/flink.yaml
 
   # Deployments
   - deployments/file-ingestion.yaml
+  - deployments/client-onboarding.yaml
   # - deployments/log-processing.yaml (not needed)
   - deployments/taskmanager.yaml
 
   # PostgreSQL
   - postgresql
+
+  # Redis
+  - ../redis
+
+  # Horizontal Pod Autoscalers
+  - hpa/client-onboarding.yaml
 
   # Kafka files:
   # - storage/kafka-pvc.yaml

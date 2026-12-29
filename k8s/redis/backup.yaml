@@ -1,0 +1,63 @@
+# Scheduled snapshots on their own volume. This volume is still inside the
+# cluster: use scripts/backup.sh to keep copies somewhere else.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: redis-backups
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests: {storage: 20Gi}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: redis-backup
+spec:
+  schedule: "0 */6 * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      activeDeadlineSeconds: 900
+      template:
+        metadata:
+          labels: {app: redis-backup}
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          enableServiceLinks: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 999
+            runAsGroup: 1000
+            fsGroup: 1000
+            seccompProfile: {type: RuntimeDefault}
+          containers:
+            - name: backup
+              image: redis
+              command: ["sh", "/opt/scripts/backup.sh"]
+              env:
+                - name: POD_NAMESPACE
+                  valueFrom: {fieldRef: {fieldPath: metadata.namespace}}
+                - name: BACKUP_PASSWORD
+                  valueFrom: {secretKeyRef: {name: redis-auth, key: BACKUP_PASSWORD}}
+                - name: DISCOVERY_PASSWORD
+                  valueFrom: {secretKeyRef: {name: redis-auth, key: DISCOVERY_PASSWORD}}
+              resources:
+                requests: {cpu: 50m, memory: 64Mi}
+                limits: {memory: 256Mi}
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: {drop: ["ALL"]}
+              volumeMounts:
+                - {name: backups, mountPath: /backups}
+                - {name: scripts, mountPath: /opt/scripts, readOnly: true}
+          volumes:
+            - name: backups
+              persistentVolumeClaim: {claimName: redis-backups}
+            - name: scripts
+              configMap: {name: redis-scripts}

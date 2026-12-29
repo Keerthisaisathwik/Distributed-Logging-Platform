@@ -4,7 +4,7 @@ set -euo pipefail
 
 NAMESPACE="${1:-default}"
 
-POSTGRESQL_USERNAME="app"
+POSTGRESQL_USERNAME="postgresql_user"
 POSTGRESQL_PASSWORD="$(openssl rand -hex 24)"
 SECRET_NAME="pg-app-credentials"
 

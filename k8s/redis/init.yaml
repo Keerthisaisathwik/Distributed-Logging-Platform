@@ -1,0 +1,87 @@
+# The Job that generates credentials inside the environment, with the
+# smallest set of permissions it needs, limited to this namespace.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: redis-init
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: redis-init
+rules:
+  - apiGroups: [""]
+    resources: ["secrets", "configmaps"]
+    verbs: ["create"]   # RBAC cannot restrict create by name
+  - apiGroups: [""]
+    resources: ["secrets"]
+    resourceNames: ["redis-auth", "redis-credentials"]
+    verbs: ["get"]
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    resourceNames: ["redis-state"]
+    verbs: ["get", "patch"]
+  - apiGroups: ["apps"]
+    resources: ["statefulsets"]
+    resourceNames: ["redis"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: redis-init
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: redis-init
+subjects:
+  - kind: ServiceAccount
+    name: redis-init
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: redis-init
+spec:
+  backoffLimit: 6
+  activeDeadlineSeconds: 900
+  # Removed after success, so a later `apply` can recreate it (and it does nothing).
+  ttlSecondsAfterFinished: 300
+  template:
+    metadata:
+      labels: {app: redis-init}
+    spec:
+      serviceAccountName: redis-init
+      automountServiceAccountToken: true
+      restartPolicy: OnFailure
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: init
+          image: alpine/kubectl
+          command: ["sh", "/opt/scripts/init.sh"]
+          env:
+            - name: POD_NAMESPACE
+              valueFrom: {fieldRef: {fieldPath: metadata.namespace}}
+            - name: HOME
+              value: /tmp
+          resources:
+            requests: {cpu: 20m, memory: 64Mi}
+            limits: {memory: 128Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          volumeMounts:
+            - {name: scripts, mountPath: /opt/scripts, readOnly: true}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: scripts
+          configMap: {name: redis-scripts}
+        - name: tmp
+          emptyDir: {sizeLimit: 16Mi}

@@ -11,12 +11,12 @@ spec:
   primaryUpdateMethod: switchover
   
   bootstrap:
-  initdb:
-    database: app
-    owner: app
-    secret:
-      name: pg-app-credentials
-    dataChecksums: true
+    initdb:
+      database: app
+      owner: app
+      secret:
+        name: pg-app-credentials
+      dataChecksums: true
 
   storage:
     size: 5Gi

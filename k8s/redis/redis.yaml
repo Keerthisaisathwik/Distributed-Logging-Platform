@@ -1,0 +1,117 @@
+# Stable per-pod DNS for replication and Sentinel.
+apiVersion: v1
+kind: Service
+metadata:
+  name: redis-headless
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true
+  selector: {app: redis}
+  ports:
+    - {name: redis, port: 6379, targetPort: redis}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: redis
+spec:
+  serviceName: redis-headless
+  replicas: 3
+  podManagementPolicy: Parallel
+  minReadySeconds: 10
+  selector:
+    matchLabels: {app: redis}
+  template:
+    metadata:
+      labels: {app: redis}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 60
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile: {type: RuntimeDefault}
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchLabels:
+                    app: redis
+      containers:
+        - name: redis
+          image: redis
+          command: ["sh", "/opt/scripts/redis-start.sh"]
+          ports:
+            - {name: redis, containerPort: 6379}
+          env:
+            - name: POD_NAME
+              valueFrom: {fieldRef: {fieldPath: metadata.name}}
+            - name: POD_NAMESPACE
+              valueFrom: {fieldRef: {fieldPath: metadata.namespace}}
+          envFrom:
+            - secretRef: {name: redis-auth}
+          lifecycle:
+            preStop:
+              exec: {command: ["sh", "/opt/scripts/prestop.sh"]}
+          startupProbe:
+            exec: {command: ["sh", "/opt/scripts/healthcheck.sh", "redis-live"]}
+            periodSeconds: 5
+            timeoutSeconds: 4
+            failureThreshold: 60
+          livenessProbe:
+            exec: {command: ["sh", "/opt/scripts/healthcheck.sh", "redis-live"]}
+            periodSeconds: 10
+            timeoutSeconds: 4
+            failureThreshold: 6
+          readinessProbe:
+            exec: {command: ["sh", "/opt/scripts/healthcheck.sh", "redis-ready"]}
+            periodSeconds: 5
+            timeoutSeconds: 4
+          resources:
+            requests: {cpu: 100m, memory: 768Mi}
+            limits: {memory: 1Gi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          volumeMounts:
+            - {name: data, mountPath: /data}
+            - {name: run, mountPath: /run/redis}
+            - {name: tmp, mountPath: /tmp}
+            - {name: scripts, mountPath: /opt/scripts, readOnly: true}
+            - {name: config, mountPath: /opt/config, readOnly: true}
+            - {name: state, mountPath: /opt/state, readOnly: true}
+      volumes:
+        - name: run
+          emptyDir: {medium: Memory, sizeLimit: 8Mi}
+        - name: tmp
+          emptyDir: {sizeLimit: 64Mi}
+        - name: scripts
+          configMap: {name: redis-scripts}
+        - name: config
+          configMap: {name: redis-config}
+        # Created by the redis-init Job, never by `apply`, so re-applying can't reset it.
+        - name: state
+          configMap: {name: redis-state}
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests: {storage: 5Gi}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: redis
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels: {app: redis}

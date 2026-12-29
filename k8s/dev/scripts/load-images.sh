@@ -16,6 +16,10 @@ IMAGES=(
   "fluent/fluent-bit:3.2"
   "keerthisaisathwik/file-ingestion-service:latest"
   "keerthisaisathwik/log-processing-flink:latest"
+  "redis:8.12.2-alpine"
+  "alpine/kubectl:1.37.4"
+  "keerthisaisathwik/client-onboarding:latest"
+  "ghcr.io/cloudnative-pg/postgresql:18.7-standard-trixie"
 )
 
 # Verify that the Kind cluster exists.

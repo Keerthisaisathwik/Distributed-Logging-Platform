@@ -1,0 +1,17 @@
+# Only pods in the same environment (namespace) can reach Redis and Sentinel.
+# This selects the Redis pods only, so your other services are not affected.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: redis
+spec:
+  podSelector:
+    matchExpressions:
+      - {key: app, operator: In, values: [redis, redis-sentinel]}
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - podSelector: {}
+      ports:
+        - {protocol: TCP, port: 6379}
+        - {protocol: TCP, port: 26379}

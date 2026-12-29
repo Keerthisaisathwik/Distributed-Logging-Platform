@@ -10,7 +10,7 @@ set -Eeuo pipefail
 
 #   RECREATE_CLUSTER=false ./k8s/start.sh test  # reuse the existing Kind cluster
 
-NAMESPACE="${1:-dev}"
+ENVIRONMENT="dev"
 
 CLUSTER_NAME="${KIND_CLUSTER_NAME:-logging}"
 
@@ -27,8 +27,7 @@ SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd -- "$SCRIPT_DIR/.." && pwd)"
 
 K8S_DIR="$PROJECT_ROOT/k8s"
-
-ENV_DIR="$K8S_DIR/$NAMESPACE"
+ENV_DIR="$K8S_DIR/$ENVIRONMENT"
 
 NAMESPACE_FILE="$ENV_DIR/namespace.yaml"
 
@@ -98,12 +97,6 @@ fail() {
 
 # Validate inputs and tools before deleting or creating any cluster.
 
-if [[ ! "$NAMESPACE" =~ ^[a-z0-9]([-a-z0-9]*[a-z0-9])?$ ]]; then
-
-  fail "Invalid Kubernetes namespace '$NAMESPACE'. Use lowercase letters, numbers, and hyphens."
-
-fi
-
 if [[ "$RECREATE_CLUSTER" != "true" && "$RECREATE_CLUSTER" != "false" ]]; then
 
   fail "RECREATE_CLUSTER must be 'true' or 'false'."
@@ -130,16 +123,8 @@ for REQUIRED_COMMAND in docker kind kubectl openssl; do
 
 done
 
-# Validate the namespace manifest and ensure its name matches the environment folder.
-if [[ ! -f "$NAMESPACE_FILE" ]]; then
-    fail "Namespace manifest not found: $NAMESPACE_FILE"
-fi
-
-NAMESPACE_RESOURCE="$(kubectl create --dry-run=client -f "$NAMESPACE_FILE" -o name 2>/dev/null)" \
-    || fail "Invalid namespace manifest: $NAMESPACE_FILE"
-
-if [[ "$NAMESPACE_RESOURCE" != "namespace/$NAMESPACE" ]]; then
-    fail "Namespace mismatch: folder is '$NAMESPACE', but manifest defines '$NAMESPACE_RESOURCE'."
+if [[ ! "$ENVIRONMENT" =~ ^[a-z0-9]([-a-z0-9]*[a-z0-9])?$ ]]; then
+    fail "Invalid environment '$ENVIRONMENT'."
 fi
 
 docker info >/dev/null 2>&1 || fail "Docker is not running or is not accessible from this shell."
@@ -150,7 +135,9 @@ cd "$PROJECT_ROOT"
 
 echo "=================================================="
 
-echo "Kubernetes namespace : $NAMESPACE"
+echo "Environment          : $ENVIRONMENT"
+
+echo "Kubernetes namespace : Will be read from namespace.yaml"
 
 echo "Kind cluster         : $CLUSTER_NAME"
 
@@ -201,6 +188,25 @@ fi
 # Explicitly select this cluster in case another Kubernetes context is active.
 
 kubectl config use-context "kind-$CLUSTER_NAME"
+
+# Read and validate the Kubernetes namespace from namespace.yaml.
+echo "===== Reading namespace from manifest ====="
+
+NAMESPACE_RESOURCE="$(kubectl create --dry-run=client --validate=false \
+    -f "$NAMESPACE_FILE" -o name)" \
+    || fail "Invalid namespace manifest: $NAMESPACE_FILE"
+
+if [[ "$NAMESPACE_RESOURCE" != namespace/* ]]; then
+    fail "Expected a Kubernetes Namespace resource, got: $NAMESPACE_RESOURCE"
+fi
+
+NAMESPACE="${NAMESPACE_RESOURCE#namespace/}"
+
+if [[ ! "$NAMESPACE" =~ ^[a-z0-9]([-a-z0-9]*[a-z0-9])?$ ]]; then
+    fail "Invalid Kubernetes namespace: $NAMESPACE"
+fi
+
+echo "Detected Kubernetes namespace: $NAMESPACE"
 
 # Apply the namespace manifest from the selected environment directory.
 
@@ -349,27 +355,44 @@ echo "Cassandra credentials Secret created or updated."
 echo "===== Creating PostgreSQL credential Secret ====="
 
 POSTGRESQL_SECRET_NAME="pg-app-credentials"
-POSTGRESQL_USERNAME="app"
+POSTGRESQL_USERNAME="postgresql_admin"
+POSTGRESQL_PASSWORD="postgresql_password"
 
-# Reuse existing credentials instead of rotating the password.
-if kubectl get secret "$POSTGRESQL_SECRET_NAME" -n "$NAMESPACE" >/dev/null 2>&1; then
-    echo "✅ Existing PostgreSQL credentials Secret found — reusing it"
-else
-    POSTGRESQL_PASSWORD="$(openssl rand -hex 24)"
+kubectl create secret generic "$POSTGRESQL_SECRET_NAME" \
+  -n "$NAMESPACE" \
+  --type=kubernetes.io/basic-auth \
+  --from-literal=username="$POSTGRESQL_USERNAME" \
+  --from-literal=password="$POSTGRESQL_PASSWORD" \
+  --dry-run=client -o yaml | kubectl apply -f -
 
-    kubectl create secret generic "$POSTGRESQL_SECRET_NAME" \
-      -n "$NAMESPACE" \
-      --type=kubernetes.io/basic-auth \
-      --from-literal=username="$POSTGRESQL_USERNAME" \
-      --from-literal=password="$POSTGRESQL_PASSWORD" \
-      --dry-run=client -o yaml | kubectl apply -f -
+unset POSTGRESQL_USERNAME POSTGRESQL_PASSWORD
 
-    unset POSTGRESQL_PASSWORD
-
-    echo "✅ PostgreSQL credentials Secret created."
-fi
+echo "PostgreSQL credentials Secret created or updated."
 
 unset POSTGRESQL_USERNAME
+
+echo "===== Installing CloudNativePG operator ====="
+
+kubectl apply --server-side -f \
+  https://raw.githubusercontent.com/cloudnative-pg/cloudnative-pg/release-1.31/releases/cnpg-1.31.0.yaml
+
+echo "===== Waiting for CloudNativePG CRDs ====="
+
+kubectl wait --for=condition=Established \
+  crd/clusters.postgresql.cnpg.io \
+  --timeout=120s
+
+kubectl wait --for=condition=Established \
+  crd/poolers.postgresql.cnpg.io \
+  --timeout=120s
+
+echo "===== Waiting for CloudNativePG operator ====="
+
+kubectl rollout status deployment/cnpg-controller-manager \
+  -n cnpg-system \
+  --timeout=180s
+
+echo "CloudNativePG operator is ready."
 
 echo "===== Applying Kubernetes manifests for $NAMESPACE ====="
 

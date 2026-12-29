@@ -1,0 +1,69 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: postgresql-init
+  labels:
+    app: postgresql-init
+
+spec:
+  backoffLimit: 5
+
+  template:
+    metadata:
+      labels:
+        app: postgresql-init
+        postgresql-client: "true"
+
+    spec:
+      restartPolicy: OnFailure
+
+      containers:
+        - name: postgresql-init
+          image: postgres:18
+
+          env:
+            - name: PGHOST
+              value: postgres          # your PostgreSQL Service name
+            - name: PGPORT
+              value: "5432"
+            - name: PGDATABASE
+              value: postgres          # existing database used to connect
+            - name: PGUSER
+              valueFrom:
+                secretKeyRef:
+                  name: pg-app-credentials
+                  key: username
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: pg-app-credentials
+                  key: password
+
+          command:
+            - /bin/sh
+            - -c
+            - |
+              set -eu
+
+              DB_NAME="client-onboarding"
+
+              echo "Waiting for PostgreSQL..."
+
+              until pg_isready -q
+              do
+                echo "PostgreSQL not ready..."
+                sleep 2
+              done
+
+              echo "PostgreSQL is accepting connections."
+
+              DB_EXISTS="$(psql -tAc "SELECT 1 FROM pg_database WHERE datname = '$DB_NAME'")"
+
+              if [ "$DB_EXISTS" = "1" ]; then
+                echo "Database $DB_NAME already exists."
+              else
+                echo "Creating database $DB_NAME..."
+                createdb "$DB_NAME"
+              fi
+
+              echo "PostgreSQL initialization complete."

@@ -1,0 +1,118 @@
+# Applications connect here to discover the current master.
+apiVersion: v1
+kind: Service
+metadata:
+  name: redis-sentinel
+spec:
+  selector: {app: redis-sentinel}
+  ports:
+    - {name: sentinel, port: 26379, targetPort: sentinel}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: redis-sentinel-headless
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true
+  selector: {app: redis-sentinel}
+  ports:
+    - {name: sentinel, port: 26379, targetPort: sentinel}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: redis-sentinel
+spec:
+  serviceName: redis-sentinel-headless
+  replicas: 3
+  podManagementPolicy: Parallel
+  minReadySeconds: 10
+  selector:
+    matchLabels: {app: redis-sentinel}
+  template:
+    metadata:
+      labels: {app: redis-sentinel}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile: {type: RuntimeDefault}
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchLabels:
+                    app: redis-sentinel
+      containers:
+        - name: sentinel
+          image: redis
+          command: ["sh", "/opt/scripts/sentinel-start.sh"]
+          ports:
+            - {name: sentinel, containerPort: 26379}
+          env:
+            - name: POD_NAME
+              valueFrom: {fieldRef: {fieldPath: metadata.name}}
+            - name: POD_NAMESPACE
+              valueFrom: {fieldRef: {fieldPath: metadata.namespace}}
+          envFrom:
+            - secretRef: {name: redis-auth}
+          startupProbe:
+            exec: {command: ["sh", "/opt/scripts/healthcheck.sh", "sentinel"]}
+            periodSeconds: 5
+            timeoutSeconds: 4
+            failureThreshold: 60
+          livenessProbe:
+            exec: {command: ["sh", "/opt/scripts/healthcheck.sh", "sentinel"]}
+            periodSeconds: 10
+            timeoutSeconds: 4
+          readinessProbe:
+            exec: {command: ["sh", "/opt/scripts/healthcheck.sh", "sentinel"]}
+            periodSeconds: 5
+            timeoutSeconds: 4
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {memory: 128Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          volumeMounts:
+            - {name: data, mountPath: /data}
+            - {name: tmp, mountPath: /tmp}
+            - {name: scripts, mountPath: /opt/scripts, readOnly: true}
+            - {name: config, mountPath: /opt/config, readOnly: true}
+            - {name: state, mountPath: /opt/state, readOnly: true}
+      volumes:
+        - name: tmp
+          emptyDir: {sizeLimit: 16Mi}
+        - name: scripts
+          configMap: {name: redis-scripts}
+        - name: config
+          configMap: {name: redis-config}
+        # Created by the redis-init Job, never by `apply`, so re-applying can't reset it.
+        - name: state
+          configMap: {name: redis-state}
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests: {storage: 100Mi}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: redis-sentinel
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels: {app: redis-sentinel}
